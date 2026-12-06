@@ -1,0 +1,20 @@
+# Python cache & build files
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment variables & secrets (kabhi GitHub pe push nahi karne)
+.env
+.env.*
+
+# Local database & temporary data
+*.db
+*.sqlite
+*.sqlite3
