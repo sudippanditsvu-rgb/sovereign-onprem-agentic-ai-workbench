@@ -18,3 +18,7 @@ env/
 *.db
 *.sqlite
 *.sqlite3
+
+# Node / Frontend build & dependencies
+node_modules/
+dist/
