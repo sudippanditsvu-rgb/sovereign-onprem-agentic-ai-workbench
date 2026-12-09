@@ -1,14 +1,29 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from repository import list_audit_logs, list_tasks
 from workflow_service import process_preflight_request
+
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
+
 
 app = FastAPI(
     title="Sovereign On-Premise Agentic AI Workbench API",
     version="0.1.0",
 )
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+app.mount("/ui", StaticFiles(directory=STATIC_DIR, html=True), name="ui")
 
 # pydantic schema : incoming request ka exact structure aur validation rules
 class PreflightRequest(BaseModel):

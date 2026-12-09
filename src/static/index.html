@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sovereign On-Premise Agentic AI Workbench</title>
+  <style>
+    body {
+      font-family: Segoe UI, Arial, sans-serif;
+      max-width: 860px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      background: #f7f8fa;
+      color: #1f2937;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 1rem;
+    }
+    .grid {
+      display: grid;
+      gap: 0.75rem;
+    }
+    label {
+      display: grid;
+      gap: 0.25rem;
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+    input[type="text"] {
+      padding: 0.5rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 0.95rem;
+    }
+    button {
+      padding: 0.55rem 1rem;
+      border: none;
+      border-radius: 6px;
+      background: #111827;
+      color: #ffffff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #374151;
+    }
+    pre {
+      background: #111827;
+      color: #f9fafb;
+      padding: 0.9rem;
+      border-radius: 6px;
+      overflow-x: auto;
+      font-size: 0.85rem;
+    }
+    .error {
+      color: #b91c1c;
+      font-weight: 600;
+    }
+    .row-actions {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.75rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>Sovereign On-Premise Agentic AI Workbench</h1>
+
+  <div class="card">
+    <strong>Backend Health:</strong>
+    <span id="health-status">Checking...</span>
+  </div>
+
+  <div class="card">
+    <h2>Preflight Check</h2>
+    <form id="preflight-form" class="grid">
+      <label>
+        Filename
+        <input id="filename" type="text" value="boiler_sop_check.pdf" required />
+      </label>
+      <label>
+        Prompt
+        <input id="prompt" type="text" value="Summarize this inspection report against safety SOP" required />
+      </label>
+      <label>
+        Action Name
+        <input id="action_name" type="text" value="generate_approval_note" required />
+      </label>
+      <label style="display: flex; align-items: center; gap: 0.5rem; font-weight: 500;">
+        <input id="human_approved" type="checkbox" />
+        Human Approved
+      </label>
+      <div>
+        <button id="submit-btn" type="submit">Run Preflight Check</button>
+      </div>
+    </form>
+    <p id="error-msg" class="error"></p>
+    <pre id="preflight-result">{}</pre>
+  </div>
+
+  <div class="card">
+    <h2>Saved Tasks & Audit Logs</h2>
+    <div class="row-actions">
+      <button type="button" class="secondary" onclick="loadTasks()">Refresh Tasks</button>
+      <button type="button" class="secondary" onclick="loadAuditLogs()">Refresh Audit Logs</button>
+    </div>
+    <h3>Tasks</h3>
+    <pre id="tasks-output">[]</pre>
+    <h3>Audit Logs</h3>
+    <pre id="audit-output">[]</pre>
+  </div>
+
+  <script>
+    const API_BASE = "http://127.0.0.1:8000";
+
+    async function checkHealth() {
+      const el = document.getElementById("health-status");
+      try {
+        const res = await fetch(`${API_BASE}/health`);
+        const data = await res.json();
+        el.textContent = `${data.status} | mode: ${data.mode} | external_calls: ${data.external_calls}`;
+      } catch {
+        el.textContent = "Offline (start FastAPI on port 8000)";
+      }
+    }
+
+    async function loadTasks() {
+      const res = await fetch(`${API_BASE}/tasks`);
+      const data = await res.json();
+      document.getElementById("tasks-output").textContent = JSON.stringify(data.tasks, null, 2);
+    }
+
+    async function loadAuditLogs() {
+      const res = await fetch(`${API_BASE}/audit-logs`);
+      const data = await res.json();
+      document.getElementById("audit-output").textContent = JSON.stringify(data.audit_logs, null, 2);
+    }
+
+    document.getElementById("preflight-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("submit-btn");
+      const errEl = document.getElementById("error-msg");
+      const outEl = document.getElementById("preflight-result");
+
+      btn.disabled = true;
+      btn.textContent = "Running...";
+      errEl.textContent = "";
+
+      const payload = {
+        filename: document.getElementById("filename").value.trim(),
+        prompt: document.getElementById("prompt").value.trim(),
+        action_name: document.getElementById("action_name").value.trim(),
+        human_approved: document.getElementById("human_approved").checked,
+      };
+
+      try {
+        const res = await fetch(`${API_BASE}/preflight`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          errEl.textContent = data.detail ? JSON.stringify(data.detail) : "Request failed";
+        } else {
+          outEl.textContent = JSON.stringify(data, null, 2);
+          await loadTasks();
+          await loadAuditLogs();
+        }
+      } catch (err) {
+        errEl.textContent = `Error: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Run Preflight Check";
+      }
+    });
+
+    checkHealth();
+    loadTasks();
+    loadAuditLogs();
+  </script>
+</body>
+</html>
