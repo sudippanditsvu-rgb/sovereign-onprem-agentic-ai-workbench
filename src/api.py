@@ -2,8 +2,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from repository import list_audit_logs, list_tasks
+from approval_gate import check_action_permission
+from llm_client import check_runtime_status, generate_local_response, select_model_for_task
+from repository import list_audit_logs, list_tasks, log_audit_event
 from workflow_service import process_preflight_request
+from task_router_logic import classify_task
+
 
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles
@@ -66,3 +70,49 @@ def get_tasks() -> dict:
 @app.get("/audit-logs")
 def get_audit_logs(task_id: int | None = None) -> dict:
     return {"audit_logs": list_audit_logs(task_id)}
+
+
+class GenerateRequest(BaseModel):
+    prompt: str = Field(..., min_length=1, description="Prompt for local model")
+    action_name: str = Field(default="local_draft", min_length=1, description="Action being performed")
+    human_approved: bool = Field(default=True, description="Explicit human approval flag")
+    task_id: int | None = Field(default=None, description="Optional linked task ID")
+
+
+@app.get("/llm/status")
+def llm_status() -> dict:
+    return check_runtime_status()
+
+
+@app.post("/generate")
+def generate_text(payload: GenerateRequest) -> dict:
+    permission = check_action_permission(payload.action_name, payload.human_approved)
+    if not permission["allowed"]:
+        log_audit_event(
+            task_id=payload.task_id,
+            event_type="llm_generate",
+            outcome=permission["status"],
+            details=permission["reason"],
+        )
+        return {
+            "ok": False,
+            "status": permission["status"],
+            "reason": permission["reason"],
+        }
+
+    task_info = classify_task(payload.prompt)
+    chosen_model = select_model_for_task(task_info["task_type"])
+    result = generate_local_response(prompt=payload.prompt, model=chosen_model)
+
+    log_audit_event(
+        task_id=payload.task_id,
+        event_type="llm_generate",
+        outcome=result["status"],
+        details=f"model={chosen_model}; ok={result['ok']}",
+    )
+
+    return {
+        "task_type": task_info["task_type"],
+        "model": chosen_model,
+        **result,
+    }

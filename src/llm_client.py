@@ -7,6 +7,8 @@ DEFAULT_MODEL = os.getenv("WORKBENCH_LLM_MODEL", "qwen2.5:1.5b")
 MAX_PROMPT_CHARS = 2000  # 8 GB RAM safety guard against huge single prompts
 
 
+
+
 def is_local_or_private_host(url: str) -> bool:
     cleaned = url.strip().lower()
     allowed_prefixes = (
@@ -59,6 +61,45 @@ def generate_local_response(
             "status": "runtime_unavailable",
             "model": model,
             "reason": f"Local LLM runtime not reachable at {base_url}: {exc.reason}",
+        }
+
+def select_model_for_task(task_type: str) -> str:
+    # Low-RAM (8 GB) friendly small quantized model defaults via env override
+    if task_type == "coding":
+        return os.getenv("WORKBENCH_CODING_MODEL", DEFAULT_MODEL)
+    if task_type == "document_analysis":
+        return os.getenv("WORKBENCH_DOC_MODEL", DEFAULT_MODEL)
+    return DEFAULT_MODEL
+
+
+def check_runtime_status(base_url: str = DEFAULT_BASE_URL) -> dict:
+    if not is_local_or_private_host(base_url):
+        return {
+            "reachable": False,
+            "status": "blocked_external_endpoint",
+            "reason": f"Sovereignty block: untrusted endpoint '{base_url}'",
+        }
+
+    req = request.Request(
+        url=f"{base_url.rstrip('/')}/api/tags",
+        method="GET",
+    )
+    try:
+        with request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            models = [m.get("name", "") for m in data.get("models", []) if m.get("name")]
+            return {
+                "reachable": True,
+                "status": "online",
+                "base_url": base_url,
+                "installed_models": models,
+            }
+    except error.URLError as exc:
+        return {
+            "reachable": False,
+            "status": "offline",
+            "base_url": base_url,
+            "reason": f"Local runtime not reachable: {exc.reason}",
         }
 
 
