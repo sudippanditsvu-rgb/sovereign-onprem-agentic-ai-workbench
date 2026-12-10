@@ -3,7 +3,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from approval_gate import check_action_permission
-from llm_client import check_runtime_status, generate_local_response, select_model_for_task
+from llm_client import DEFAULT_BASE_URL, check_runtime_status, generate_local_response
+from model_router import route_request
 from repository import list_audit_logs, list_tasks, log_audit_event
 from workflow_service import process_preflight_request
 from task_router_logic import classify_task
@@ -72,16 +73,28 @@ def get_audit_logs(task_id: int | None = None) -> dict:
     return {"audit_logs": list_audit_logs(task_id)}
 
 
+class RoutePreviewRequest(BaseModel):
+    prompt: str = Field(..., min_length=1, description="Prompt to classify and route")
+    base_url: str = Field(default=DEFAULT_BASE_URL, min_length=1, description="Target local or private LLM endpoint")
+
+
 class GenerateRequest(BaseModel):
     prompt: str = Field(..., min_length=1, description="Prompt for local model")
     action_name: str = Field(default="local_draft", min_length=1, description="Action being performed")
     human_approved: bool = Field(default=True, description="Explicit human approval flag")
     task_id: int | None = Field(default=None, description="Optional linked task ID")
+    base_url: str = Field(default=DEFAULT_BASE_URL, min_length=1, description="Target local or private LLM endpoint")
+
 
 
 @app.get("/llm/status")
 def llm_status() -> dict:
     return check_runtime_status()
+
+
+@app.post("/route-preview")
+def preview_route(payload: RoutePreviewRequest) -> dict:
+    return route_request(prompt=payload.prompt, base_url=payload.base_url)
 
 
 @app.post("/generate")
@@ -100,19 +113,40 @@ def generate_text(payload: GenerateRequest) -> dict:
             "reason": permission["reason"],
         }
 
-    task_info = classify_task(payload.prompt)
-    chosen_model = select_model_for_task(task_info["task_type"])
-    result = generate_local_response(prompt=payload.prompt, model=chosen_model)
+    route_info = route_request(prompt=payload.prompt, base_url=payload.base_url)
+    if not route_info["allowed"]:
+        log_audit_event(
+            task_id=payload.task_id,
+            event_type="model_routing",
+            outcome=route_info["status"],
+            details=route_info["reason"],
+        )
+        return {
+            "ok": False,
+            **route_info,
+        }
+
+    result = generate_local_response(
+        prompt=payload.prompt,
+        model=route_info["model"],
+        base_url=route_info["base_url"],
+        max_chars=route_info["max_prompt_chars"],
+    )
 
     log_audit_event(
         task_id=payload.task_id,
         event_type="llm_generate",
         outcome=result["status"],
-        details=f"model={chosen_model}; ok={result['ok']}",
+        details=(
+            f"task_type={route_info['task_type']}; model={route_info['model']}; "
+            f"max_chars={route_info['max_prompt_chars']}; ok={result['ok']}"
+        ),
     )
 
     return {
-        "task_type": task_info["task_type"],
-        "model": chosen_model,
+        "task_type": route_info["task_type"],
+        "model": route_info["model"],
+        "max_prompt_chars": route_info["max_prompt_chars"],
+        "routing_reason": route_info["reason"],
         **result,
     }

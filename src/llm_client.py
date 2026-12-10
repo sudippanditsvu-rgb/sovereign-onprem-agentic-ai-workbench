@@ -24,6 +24,7 @@ def generate_local_response(
     prompt: str,
     model: str = DEFAULT_MODEL,
     base_url: str = DEFAULT_BASE_URL,
+    max_chars: int = MAX_PROMPT_CHARS,
 ) -> dict:
     if not is_local_or_private_host(base_url):
         return {
@@ -32,7 +33,7 @@ def generate_local_response(
             "reason": f"Sovereignty block: untrusted endpoint '{base_url}'",
         }
 
-    safe_prompt = prompt.strip()[:MAX_PROMPT_CHARS]
+    safe_prompt = prompt.strip()[:max_chars]
     payload = {
         "model": model,
         "prompt": safe_prompt,
