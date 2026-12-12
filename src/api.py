@@ -13,6 +13,8 @@ from task_router_logic import classify_task
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles
 
+from agent_tools import execute_agent_step
+
 
 app = FastAPI(
     title="Sovereign On-Premise Agentic AI Workbench API",
@@ -150,3 +152,31 @@ def generate_text(payload: GenerateRequest) -> dict:
         "routing_reason": route_info["reason"],
         **result,
     }
+
+
+
+
+class AgentRunRequest(BaseModel):
+    goal: str = Field(..., min_length=1, description="Agent goal or instruction")
+    filename: str = Field(default="inspection_report.pdf", min_length=1, description="Target document filename")
+    human_approved: bool = Field(default=False, description="Explicit human approval flag")
+    task_id: int | None = Field(default=None, description="Optional linked task ID")
+
+
+@app.post("/agent/run")
+def run_agent(payload: AgentRunRequest) -> dict:
+    result = execute_agent_step(
+        goal=payload.goal,
+        filename=payload.filename,
+        human_approved=payload.human_approved,
+        task_id=payload.task_id,
+    )
+
+    log_audit_event(
+        task_id=payload.task_id,
+        event_type="agent_tool_execution",
+        outcome=result["status"],
+        details=f"tool={result['selected_tool']}; ok={result['ok']}; reason={result['reason']}",
+    )
+
+    return result
