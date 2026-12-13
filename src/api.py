@@ -129,6 +129,51 @@ def generate_text(payload: GenerateRequest) -> dict:
             **route_info,
         }
 
+    rag_info = {"chunks_used": 0, "top_score": 0, "context_text": ""}
+    final_prompt = payload.prompt
+    if payload.document_text and payload.document_text.strip():
+        rag_info = build_rag_context(
+            document_text=payload.document_text,
+            query=payload.prompt,
+            top_k=2,
+            max_context_chars=min(1000, route_info["max_prompt_chars"] // 2),
+        )
+        if rag_info["context_text"]:
+            final_prompt = (
+                f"Context:\n{rag_info['context_text']}\n\n"
+                f"Question/Instruction:\n{payload.prompt}"
+            )
+
+    result = generate_local_response(
+        prompt=final_prompt,
+        model=route_info["model"],
+        base_url=route_info["base_url"],
+        max_chars=route_info["max_prompt_chars"],
+    )
+
+    log_audit_event(
+        task_id=payload.task_id,
+        event_type="llm_generate",
+        outcome=result["status"],
+        details=(
+            f"task_type={route_info['task_type']}; model={route_info['model']}; "
+            f"chunks_used={rag_info['chunks_used']}; top_score={rag_info['top_score']}; "
+            f"max_chars={route_info['max_prompt_chars']}; ok={result['ok']}"
+        ),
+    )
+
+    return {
+        "task_type": route_info["task_type"],
+        "model": route_info["model"],
+        "max_prompt_chars": route_info["max_prompt_chars"],
+        "routing_reason": route_info["reason"],
+        "rag": {
+            "chunks_used": rag_info["chunks_used"],
+            "top_score": rag_info["top_score"],
+        },
+        **result,
+    }
+
     result = generate_local_response(
         prompt=payload.prompt,
         model=route_info["model"],
