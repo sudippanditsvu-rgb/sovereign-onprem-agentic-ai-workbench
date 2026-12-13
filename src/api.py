@@ -14,6 +14,7 @@ from pathlib import Path
 from fastapi.staticfiles import StaticFiles
 
 from agent_tools import execute_agent_step
+from local_rag import build_rag_context
 
 
 app = FastAPI(
@@ -82,11 +83,11 @@ class RoutePreviewRequest(BaseModel):
 
 class GenerateRequest(BaseModel):
     prompt: str = Field(..., min_length=1, description="Prompt for local model")
+    document_text: str | None = Field(default=None, description="Optional raw document text for local RAG")
     action_name: str = Field(default="local_draft", min_length=1, description="Action being performed")
     human_approved: bool = Field(default=True, description="Explicit human approval flag")
     task_id: int | None = Field(default=None, description="Optional linked task ID")
     base_url: str = Field(default=DEFAULT_BASE_URL, min_length=1, description="Target local or private LLM endpoint")
-
 
 
 @app.get("/llm/status")
@@ -180,3 +181,8 @@ def run_agent(payload: AgentRunRequest) -> dict:
     )
 
     return result
+
+
+
+
+

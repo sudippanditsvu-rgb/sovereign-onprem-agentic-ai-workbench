@@ -60,6 +60,42 @@ def retrieve_relevant_chunks(
     ]
 
 
+
+def build_rag_context(
+    document_text: str,
+    query: str,
+    top_k: int = 2,
+    max_context_chars: int = 1000,
+) -> dict:
+    hits = retrieve_relevant_chunks(document_text=document_text, query=query, top_k=top_k)
+    if not hits:
+        return {
+            "chunks_used": 0,
+            "top_score": 0,
+            "context_text": "",
+        }
+
+    parts: list[str] = []
+    used_len = 0
+    for hit in hits:
+        block = f"[Chunk {hit['chunk_index']} | score={hit['score']}] {hit['text']}"
+        separator_len = 2 if parts else 0
+        if used_len + separator_len + len(block) > max_context_chars:
+            remaining = max_context_chars - used_len - separator_len
+            if remaining > 40:
+                parts.append(block[:remaining].rstrip())
+                used_len += separator_len + len(block[:remaining].rstrip())
+            break
+        parts.append(block)
+        used_len += separator_len + len(block)
+
+    return {
+        "chunks_used": len(parts),
+        "top_score": hits[0]["score"],
+        "context_text": "\n\n".join(parts),
+    }
+
+
 if __name__ == "__main__":
     sample_doc = (
         "Boiler safety SOP: Check pressure gauge before startup. "
