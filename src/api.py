@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from agent_tools import execute_agent_step
 from local_rag import build_rag_context
+from deliverable_sandbox import write_sandbox_deliverable
 
 
 app = FastAPI(
@@ -228,6 +229,34 @@ def run_agent(payload: AgentRunRequest) -> dict:
     return result
 
 
+
+
+
+class DeliverableRequest(BaseModel):
+    filename: str = Field(..., min_length=1, description="Target deliverable filename (.txt or .md)")
+    content: str = Field(..., min_length=1, description="Deliverable body content")
+    action_name: str = Field(default="generate_approval_note", min_length=1, description="Action requiring gate check")
+    human_approved: bool = Field(default=False, description="Explicit human approval flag")
+    task_id: int | None = Field(default=None, description="Optional linked task ID")
+
+
+@app.post("/deliverable")
+def create_deliverable(payload: DeliverableRequest) -> dict:
+    result = write_sandbox_deliverable(
+        filename=payload.filename,
+        content=payload.content,
+        action_name=payload.action_name,
+        human_approved=payload.human_approved,
+    )
+
+    log_audit_event(
+        task_id=payload.task_id,
+        event_type="deliverable_export",
+        outcome=result["status"],
+        details=f"file={result.get('filename', payload.filename)}; ok={result['ok']}; reason={result.get('reason', 'written')}",
+    )
+
+    return result
 
 
 
