@@ -7,7 +7,7 @@
   <style>
     body {
       font-family: Segoe UI, Arial, sans-serif;
-      max-width: 860px;
+      max-width: 960px;
       margin: 2rem auto;
       padding: 0 1rem;
       background: #f7f8fa;
@@ -24,17 +24,29 @@
       display: grid;
       gap: 0.75rem;
     }
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 0.75rem;
+    }
     label {
       display: grid;
       gap: 0.25rem;
       font-weight: 600;
       font-size: 0.9rem;
     }
-    input[type="text"] {
+    input[type="text"],
+    input[type="number"],
+    textarea {
       padding: 0.5rem;
       border: 1px solid #cbd5e1;
       border-radius: 6px;
       font-size: 0.95rem;
+      font-family: inherit;
+    }
+    textarea {
+      min-height: 76px;
+      resize: vertical;
     }
     button {
       padding: 0.55rem 1rem;
@@ -59,6 +71,7 @@
     .error {
       color: #b91c1c;
       font-weight: 600;
+      min-height: 1.2rem;
     }
     .row-actions {
       display: flex;
@@ -66,14 +79,21 @@
       flex-wrap: wrap;
       margin-bottom: 0.75rem;
     }
+    .status-line {
+      display: flex;
+      gap: 1rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
   </style>
 </head>
 <body>
   <h1>Sovereign On-Premise Agentic AI Workbench</h1>
 
-  <div class="card">
-    <strong>Backend Health:</strong>
-    <span id="health-status">Checking...</span>
+  <div class="card status-line">
+    <div><strong>Backend Health:</strong> <span id="health-status">Checking...</span></div>
+    <div><strong>LLM Runtime:</strong> <span id="llm-status">Checking...</span></div>
+    <button type="button" class="secondary" onclick="refreshStatuses()">Refresh Status</button>
   </div>
 
   <div class="card">
@@ -104,6 +124,81 @@
   </div>
 
   <div class="card">
+    <h2>Model Routing & Local RAG Generation</h2>
+    <div class="grid">
+      <div class="two-col">
+        <label>
+          Endpoint URL (Local / Private Only)
+          <input id="llm-base-url" type="text" value="http://127.0.0.1:11434" required />
+        </label>
+        <label>
+          Optional Task ID
+          <input id="gen-task-id" type="number" placeholder="e.g. 22" />
+        </label>
+      </div>
+      <label>
+        Prompt / Query
+        <input id="gen-prompt" type="text" value="What should happen if pressure exceeds threshold?" required />
+      </label>
+      <label>
+        Optional Document Text (Local RAG)
+        <textarea id="gen-doc">Boiler safety SOP: verify pressure gauge before startup. If pressure exceeds limit, open relief valve immediately.</textarea>
+      </label>
+      <div class="row-actions">
+        <button type="button" class="secondary" onclick="runRoutePreview()">Route Preview</button>
+        <button type="button" onclick="runGenerate()">Run Local Generate</button>
+      </div>
+    </div>
+    <p id="gen-error" class="error"></p>
+    <pre id="gen-result">{}</pre>
+  </div>
+
+  <div class="card">
+    <h2>Agent Tool Runner & Sandboxed Deliverable</h2>
+    <div class="two-col">
+      <div class="grid">
+        <h3>Agent Step (/agent/run)</h3>
+        <label>
+          Goal
+          <input id="agent-goal" type="text" value="Generate approval note" required />
+        </label>
+        <label>
+          Target Filename
+          <input id="agent-file" type="text" value="inspection_report.pdf" required />
+        </label>
+        <label style="display: flex; align-items: center; gap: 0.5rem; font-weight: 500;">
+          <input id="agent-approved" type="checkbox" />
+          Human Approved
+        </label>
+        <div>
+          <button type="button" onclick="runAgentStep()">Run Agent</button>
+        </div>
+      </div>
+
+      <div class="grid">
+        <h3>Deliverable Export (/deliverable)</h3>
+        <label>
+          Output Filename (.txt or .md)
+          <input id="deliv-file" type="text" value="boiler_approval_note.md" required />
+        </label>
+        <label>
+          Content
+          <textarea id="deliv-content">Approved boiler check note after hydro test.</textarea>
+        </label>
+        <label style="display: flex; align-items: center; gap: 0.5rem; font-weight: 500;">
+          <input id="deliv-approved" type="checkbox" />
+          Human Approved
+        </label>
+        <div>
+          <button type="button" onclick="runDeliverable()">Write Sandbox File</button>
+        </div>
+      </div>
+    </div>
+    <p id="ops-error" class="error"></p>
+    <pre id="ops-result">{}</pre>
+  </div>
+
+  <div class="card">
     <h2>Saved Tasks & Audit Logs</h2>
     <div class="row-actions">
       <button type="button" class="secondary" onclick="loadTasks()">Refresh Tasks</button>
@@ -116,7 +211,9 @@
   </div>
 
   <script>
-    const API_BASE = "http://127.0.0.1:8000";
+    const API_BASE = window.location.origin.startsWith("http")
+      ? window.location.origin
+      : "http://127.0.0.1:8000";
 
     async function checkHealth() {
       const el = document.getElementById("health-status");
@@ -129,6 +226,22 @@
       }
     }
 
+    async function checkLlmStatus() {
+      const el = document.getElementById("llm-status");
+      try {
+        const res = await fetch(`${API_BASE}/llm/status`);
+        const data = await res.json();
+        el.textContent = `${data.status} (${data.base_url || "guarded"})`;
+      } catch {
+        el.textContent = "Unavailable";
+      }
+    }
+
+    function refreshStatuses() {
+      checkHealth();
+      checkLlmStatus();
+    }
+
     async function loadTasks() {
       const res = await fetch(`${API_BASE}/tasks`);
       const data = await res.json();
@@ -139,6 +252,102 @@
       const res = await fetch(`${API_BASE}/audit-logs`);
       const data = await res.json();
       document.getElementById("audit-output").textContent = JSON.stringify(data.audit_logs, null, 2);
+    }
+
+    function parseTaskId() {
+      const raw = document.getElementById("gen-task-id").value.trim();
+      if (!raw) return null;
+      const num = Number(raw);
+      return Number.isInteger(num) && num > 0 ? num : null;
+    }
+
+    async function runRoutePreview() {
+      const errEl = document.getElementById("gen-error");
+      const outEl = document.getElementById("gen-result");
+      errEl.textContent = "";
+      try {
+        const res = await fetch(`${API_BASE}/route-preview`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            prompt: document.getElementById("gen-prompt").value.trim(),
+            base_url: document.getElementById("llm-base-url").value.trim(),
+          }),
+        });
+        const data = await res.json();
+        outEl.textContent = JSON.stringify(data, null, 2);
+      } catch (err) {
+        errEl.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    async function runGenerate() {
+      const errEl = document.getElementById("gen-error");
+      const outEl = document.getElementById("gen-result");
+      errEl.textContent = "";
+      try {
+        const res = await fetch(`${API_BASE}/generate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            prompt: document.getElementById("gen-prompt").value.trim(),
+            document_text: document.getElementById("gen-doc").value,
+            task_id: parseTaskId(),
+            base_url: document.getElementById("llm-base-url").value.trim(),
+          }),
+        });
+        const data = await res.json();
+        outEl.textContent = JSON.stringify(data, null, 2);
+        await loadAuditLogs();
+      } catch (err) {
+        errEl.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    async function runAgentStep() {
+      const errEl = document.getElementById("ops-error");
+      const outEl = document.getElementById("ops-result");
+      errEl.textContent = "";
+      try {
+        const res = await fetch(`${API_BASE}/agent/run`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            goal: document.getElementById("agent-goal").value.trim(),
+            filename: document.getElementById("agent-file").value.trim(),
+            human_approved: document.getElementById("agent-approved").checked,
+            task_id: parseTaskId(),
+          }),
+        });
+        const data = await res.json();
+        outEl.textContent = JSON.stringify(data, null, 2);
+        await loadAuditLogs();
+      } catch (err) {
+        errEl.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    async function runDeliverable() {
+      const errEl = document.getElementById("ops-error");
+      const outEl = document.getElementById("ops-result");
+      errEl.textContent = "";
+      try {
+        const res = await fetch(`${API_BASE}/deliverable`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filename: document.getElementById("deliv-file").value.trim(),
+            content: document.getElementById("deliv-content").value,
+            human_approved: document.getElementById("deliv-approved").checked,
+            task_id: parseTaskId(),
+          }),
+        });
+        const data = await res.json();
+        outEl.textContent = JSON.stringify(data, null, 2);
+        await loadAuditLogs();
+      } catch (err) {
+        errEl.textContent = `Error: ${err.message}`;
+      }
     }
 
     document.getElementById("preflight-form").addEventListener("submit", async (e) => {
@@ -180,7 +389,7 @@
       }
     });
 
-    checkHealth();
+    refreshStatuses();
     loadTasks();
     loadAuditLogs();
   </script>
