@@ -4,394 +4,164 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sovereign On-Premise Agentic AI Workbench</title>
-  <style>
-    body {
-      font-family: Segoe UI, Arial, sans-serif;
-      max-width: 960px;
-      margin: 2rem auto;
-      padding: 0 1rem;
-      background: #f7f8fa;
-      color: #1f2937;
-    }
-    .card {
-      background: #ffffff;
-      border: 1px solid #e5e7eb;
-      border-radius: 8px;
-      padding: 1rem 1.25rem;
-      margin-bottom: 1rem;
-    }
-    .grid {
-      display: grid;
-      gap: 0.75rem;
-    }
-    .two-col {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 0.75rem;
-    }
-    label {
-      display: grid;
-      gap: 0.25rem;
-      font-weight: 600;
-      font-size: 0.9rem;
-    }
-    input[type="text"],
-    input[type="number"],
-    textarea {
-      padding: 0.5rem;
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
-      font-size: 0.95rem;
-      font-family: inherit;
-    }
-    textarea {
-      min-height: 76px;
-      resize: vertical;
-    }
-    button {
-      padding: 0.55rem 1rem;
-      border: none;
-      border-radius: 6px;
-      background: #111827;
-      color: #ffffff;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    button.secondary {
-      background: #374151;
-    }
-    pre {
-      background: #111827;
-      color: #f9fafb;
-      padding: 0.9rem;
-      border-radius: 6px;
-      overflow-x: auto;
-      font-size: 0.85rem;
-    }
-    .error {
-      color: #b91c1c;
-      font-weight: 600;
-      min-height: 1.2rem;
-    }
-    .row-actions {
-      display: flex;
-      gap: 0.5rem;
-      flex-wrap: wrap;
-      margin-bottom: 0.75rem;
-    }
-    .status-line {
-      display: flex;
-      gap: 1rem;
-      flex-wrap: wrap;
-      align-items: center;
-    }
-  </style>
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <h1>Sovereign On-Premise Agentic AI Workbench</h1>
-
-  <div class="card status-line">
-    <div><strong>Backend Health:</strong> <span id="health-status">Checking...</span></div>
-    <div><strong>LLM Runtime:</strong> <span id="llm-status">Checking...</span></div>
-    <button type="button" class="secondary" onclick="refreshStatuses()">Refresh Status</button>
-  </div>
-
-  <div class="card">
-    <h2>Preflight Check</h2>
-    <form id="preflight-form" class="grid">
-      <label>
-        Filename
-        <input id="filename" type="text" value="boiler_sop_check.pdf" required />
-      </label>
-      <label>
-        Prompt
-        <input id="prompt" type="text" value="Summarize this inspection report against safety SOP" required />
-      </label>
-      <label>
-        Action Name
-        <input id="action_name" type="text" value="generate_approval_note" required />
-      </label>
-      <label style="display: flex; align-items: center; gap: 0.5rem; font-weight: 500;">
-        <input id="human_approved" type="checkbox" />
-        Human Approved
-      </label>
-      <div>
-        <button id="submit-btn" type="submit">Run Preflight Check</button>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <h1>Sovereign On-Premise Agentic AI Workbench</h1>
+        <p>Local-first controls • Sovereignty guards • Human-in-the-loop audit trail</p>
       </div>
-    </form>
-    <p id="error-msg" class="error"></p>
-    <pre id="preflight-result">{}</pre>
-  </div>
-
-  <div class="card">
-    <h2>Model Routing & Local RAG Generation</h2>
-    <div class="grid">
-      <div class="two-col">
-        <label>
-          Endpoint URL (Local / Private Only)
-          <input id="llm-base-url" type="text" value="http://127.0.0.1:11434" required />
-        </label>
-        <label>
-          Optional Task ID
-          <input id="gen-task-id" type="number" placeholder="e.g. 22" />
-        </label>
-      </div>
-      <label>
-        Prompt / Query
-        <input id="gen-prompt" type="text" value="What should happen if pressure exceeds threshold?" required />
-      </label>
-      <label>
-        Optional Document Text (Local RAG)
-        <textarea id="gen-doc">Boiler safety SOP: verify pressure gauge before startup. If pressure exceeds limit, open relief valve immediately.</textarea>
-      </label>
-      <div class="row-actions">
-        <button type="button" class="secondary" onclick="runRoutePreview()">Route Preview</button>
-        <button type="button" onclick="runGenerate()">Run Local Generate</button>
+      <div class="status-pills">
+        <span id="health-status" class="pill">Health: Checking...</span>
+        <span id="llm-status" class="pill">LLM: Checking...</span>
+        <button type="button" class="secondary" onclick="refreshStatuses()">Refresh</button>
       </div>
     </div>
-    <p id="gen-error" class="error"></p>
-    <pre id="gen-result">{}</pre>
-  </div>
+  </header>
 
-  <div class="card">
-    <h2>Agent Tool Runner & Sandboxed Deliverable</h2>
-    <div class="two-col">
-      <div class="grid">
-        <h3>Agent Step (/agent/run)</h3>
-        <label>
-          Goal
-          <input id="agent-goal" type="text" value="Generate approval note" required />
-        </label>
-        <label>
-          Target Filename
-          <input id="agent-file" type="text" value="inspection_report.pdf" required />
-        </label>
-        <label style="display: flex; align-items: center; gap: 0.5rem; font-weight: 500;">
-          <input id="agent-approved" type="checkbox" />
-          Human Approved
-        </label>
-        <div>
-          <button type="button" onclick="runAgentStep()">Run Agent</button>
+  <main class="container">
+    <div class="grid-2">
+      <section class="card">
+        <div class="card-head">
+          <h2>1. Preflight Check</h2>
+          <button type="button" class="ghost" onclick="copyText('preflight-result')">Copy JSON</button>
+        </div>
+        <form id="preflight-form" class="form-grid">
+          <label>
+            Filename
+            <input id="filename" type="text" value="boiler_sop_check.pdf" required />
+          </label>
+          <label>
+            Prompt
+            <input id="prompt" type="text" value="Summarize this inspection report against safety SOP" required />
+          </label>
+          <label>
+            Action Name
+            <input id="action_name" type="text" value="generate_approval_note" required />
+          </label>
+          <label class="check-row">
+            <input id="human_approved" type="checkbox" />
+            Human Approved
+          </label>
+          <div class="actions">
+            <button id="submit-btn" type="submit">Run Preflight</button>
+          </div>
+        </form>
+        <p id="error-msg" class="error"></p>
+        <pre id="preflight-result">{}</pre>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>2. Model Routing & Local RAG</h2>
+          <button type="button" class="ghost" onclick="copyText('gen-result')">Copy JSON</button>
+        </div>
+        <div class="form-grid">
+          <div class="row-2">
+            <label>
+              Endpoint URL (Local / Private)
+              <input id="llm-base-url" type="text" value="http://127.0.0.1:11434" required />
+            </label>
+            <label>
+              Optional Task ID
+              <input id="gen-task-id" type="number" placeholder="e.g. 22" />
+            </label>
+          </div>
+          <label>
+            Prompt / Query
+            <input id="gen-prompt" type="text" value="What should happen if pressure exceeds threshold?" required />
+          </label>
+          <label>
+            Document Text (Local RAG)
+            <textarea id="gen-doc">Boiler safety SOP: verify pressure gauge before startup. If pressure exceeds limit, open relief valve immediately.</textarea>
+          </label>
+          <div class="actions">
+            <button type="button" class="secondary" onclick="runRoutePreview()">Route Preview</button>
+            <button type="button" onclick="runGenerate()">Run Local Generate</button>
+          </div>
+        </div>
+        <p id="gen-error" class="error"></p>
+        <pre id="gen-result">{}</pre>
+      </section>
+    </div>
+
+    <div class="grid-2">
+      <section class="card">
+        <div class="card-head">
+          <h2>3. Agent Tool Runner</h2>
+          <button type="button" class="ghost" onclick="copyText('agent-result')">Copy JSON</button>
+        </div>
+        <div class="form-grid">
+          <label>
+            Goal
+            <input id="agent-goal" type="text" value="Generate approval note" required />
+          </label>
+          <label>
+            Target Filename
+            <input id="agent-file" type="text" value="inspection_report.pdf" required />
+          </label>
+          <label class="check-row">
+            <input id="agent-approved" type="checkbox" />
+            Human Approved
+          </label>
+          <div class="actions">
+            <button type="button" onclick="runAgentStep()">Run Agent</button>
+          </div>
+        </div>
+        <p id="agent-error" class="error"></p>
+        <pre id="agent-result">{}</pre>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>4. Sandboxed Deliverable</h2>
+          <button type="button" class="ghost" onclick="copyText('deliv-result')">Copy JSON</button>
+        </div>
+        <div class="form-grid">
+          <label>
+            Output Filename (.txt or .md)
+            <input id="deliv-file" type="text" value="boiler_approval_note.md" required />
+          </label>
+          <label>
+            Content
+            <textarea id="deliv-content">Approved boiler check note after hydro test.</textarea>
+          </label>
+          <label class="check-row">
+            <input id="deliv-approved" type="checkbox" />
+            Human Approved
+          </label>
+          <div class="actions">
+            <button type="button" onclick="runDeliverable()">Write Sandbox File</button>
+          </div>
+        </div>
+        <p id="deliv-error" class="error"></p>
+        <pre id="deliv-result">{}</pre>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>5. Saved Tasks & Audit Logs</h2>
+        <div class="actions">
+          <button type="button" class="secondary" onclick="loadTasks()">Refresh Tasks</button>
+          <button type="button" class="secondary" onclick="loadAuditLogs()">Refresh Audit Logs</button>
         </div>
       </div>
-
-      <div class="grid">
-        <h3>Deliverable Export (/deliverable)</h3>
-        <label>
-          Output Filename (.txt or .md)
-          <input id="deliv-file" type="text" value="boiler_approval_note.md" required />
-        </label>
-        <label>
-          Content
-          <textarea id="deliv-content">Approved boiler check note after hydro test.</textarea>
-        </label>
-        <label style="display: flex; align-items: center; gap: 0.5rem; font-weight: 500;">
-          <input id="deliv-approved" type="checkbox" />
-          Human Approved
-        </label>
+      <div class="grid-2">
         <div>
-          <button type="button" onclick="runDeliverable()">Write Sandbox File</button>
+          <h3>Tasks</h3>
+          <pre id="tasks-output">[]</pre>
+        </div>
+        <div>
+          <h3>Audit Logs</h3>
+          <pre id="audit-output">[]</pre>
         </div>
       </div>
-    </div>
-    <p id="ops-error" class="error"></p>
-    <pre id="ops-result">{}</pre>
-  </div>
+    </section>
+  </main>
 
-  <div class="card">
-    <h2>Saved Tasks & Audit Logs</h2>
-    <div class="row-actions">
-      <button type="button" class="secondary" onclick="loadTasks()">Refresh Tasks</button>
-      <button type="button" class="secondary" onclick="loadAuditLogs()">Refresh Audit Logs</button>
-    </div>
-    <h3>Tasks</h3>
-    <pre id="tasks-output">[]</pre>
-    <h3>Audit Logs</h3>
-    <pre id="audit-output">[]</pre>
-  </div>
-
-  <script>
-    const API_BASE = window.location.origin.startsWith("http")
-      ? window.location.origin
-      : "http://127.0.0.1:8000";
-
-    async function checkHealth() {
-      const el = document.getElementById("health-status");
-      try {
-        const res = await fetch(`${API_BASE}/health`);
-        const data = await res.json();
-        el.textContent = `${data.status} | mode: ${data.mode} | external_calls: ${data.external_calls}`;
-      } catch {
-        el.textContent = "Offline (start FastAPI on port 8000)";
-      }
-    }
-
-    async function checkLlmStatus() {
-      const el = document.getElementById("llm-status");
-      try {
-        const res = await fetch(`${API_BASE}/llm/status`);
-        const data = await res.json();
-        el.textContent = `${data.status} (${data.base_url || "guarded"})`;
-      } catch {
-        el.textContent = "Unavailable";
-      }
-    }
-
-    function refreshStatuses() {
-      checkHealth();
-      checkLlmStatus();
-    }
-
-    async function loadTasks() {
-      const res = await fetch(`${API_BASE}/tasks`);
-      const data = await res.json();
-      document.getElementById("tasks-output").textContent = JSON.stringify(data.tasks, null, 2);
-    }
-
-    async function loadAuditLogs() {
-      const res = await fetch(`${API_BASE}/audit-logs`);
-      const data = await res.json();
-      document.getElementById("audit-output").textContent = JSON.stringify(data.audit_logs, null, 2);
-    }
-
-    function parseTaskId() {
-      const raw = document.getElementById("gen-task-id").value.trim();
-      if (!raw) return null;
-      const num = Number(raw);
-      return Number.isInteger(num) && num > 0 ? num : null;
-    }
-
-    async function runRoutePreview() {
-      const errEl = document.getElementById("gen-error");
-      const outEl = document.getElementById("gen-result");
-      errEl.textContent = "";
-      try {
-        const res = await fetch(`${API_BASE}/route-preview`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            prompt: document.getElementById("gen-prompt").value.trim(),
-            base_url: document.getElementById("llm-base-url").value.trim(),
-          }),
-        });
-        const data = await res.json();
-        outEl.textContent = JSON.stringify(data, null, 2);
-      } catch (err) {
-        errEl.textContent = `Error: ${err.message}`;
-      }
-    }
-
-    async function runGenerate() {
-      const errEl = document.getElementById("gen-error");
-      const outEl = document.getElementById("gen-result");
-      errEl.textContent = "";
-      try {
-        const res = await fetch(`${API_BASE}/generate`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            prompt: document.getElementById("gen-prompt").value.trim(),
-            document_text: document.getElementById("gen-doc").value,
-            task_id: parseTaskId(),
-            base_url: document.getElementById("llm-base-url").value.trim(),
-          }),
-        });
-        const data = await res.json();
-        outEl.textContent = JSON.stringify(data, null, 2);
-        await loadAuditLogs();
-      } catch (err) {
-        errEl.textContent = `Error: ${err.message}`;
-      }
-    }
-
-    async function runAgentStep() {
-      const errEl = document.getElementById("ops-error");
-      const outEl = document.getElementById("ops-result");
-      errEl.textContent = "";
-      try {
-        const res = await fetch(`${API_BASE}/agent/run`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            goal: document.getElementById("agent-goal").value.trim(),
-            filename: document.getElementById("agent-file").value.trim(),
-            human_approved: document.getElementById("agent-approved").checked,
-            task_id: parseTaskId(),
-          }),
-        });
-        const data = await res.json();
-        outEl.textContent = JSON.stringify(data, null, 2);
-        await loadAuditLogs();
-      } catch (err) {
-        errEl.textContent = `Error: ${err.message}`;
-      }
-    }
-
-    async function runDeliverable() {
-      const errEl = document.getElementById("ops-error");
-      const outEl = document.getElementById("ops-result");
-      errEl.textContent = "";
-      try {
-        const res = await fetch(`${API_BASE}/deliverable`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            filename: document.getElementById("deliv-file").value.trim(),
-            content: document.getElementById("deliv-content").value,
-            human_approved: document.getElementById("deliv-approved").checked,
-            task_id: parseTaskId(),
-          }),
-        });
-        const data = await res.json();
-        outEl.textContent = JSON.stringify(data, null, 2);
-        await loadAuditLogs();
-      } catch (err) {
-        errEl.textContent = `Error: ${err.message}`;
-      }
-    }
-
-    document.getElementById("preflight-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const btn = document.getElementById("submit-btn");
-      const errEl = document.getElementById("error-msg");
-      const outEl = document.getElementById("preflight-result");
-
-      btn.disabled = true;
-      btn.textContent = "Running...";
-      errEl.textContent = "";
-
-      const payload = {
-        filename: document.getElementById("filename").value.trim(),
-        prompt: document.getElementById("prompt").value.trim(),
-        action_name: document.getElementById("action_name").value.trim(),
-        human_approved: document.getElementById("human_approved").checked,
-      };
-
-      try {
-        const res = await fetch(`${API_BASE}/preflight`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          errEl.textContent = data.detail ? JSON.stringify(data.detail) : "Request failed";
-        } else {
-          outEl.textContent = JSON.stringify(data, null, 2);
-          await loadTasks();
-          await loadAuditLogs();
-        }
-      } catch (err) {
-        errEl.textContent = `Error: ${err.message}`;
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "Run Preflight Check";
-      }
-    });
-
-    refreshStatuses();
-    loadTasks();
-    loadAuditLogs();
-  </script>
+  <script src="./app.js"></script>
 </body>
 </html>
