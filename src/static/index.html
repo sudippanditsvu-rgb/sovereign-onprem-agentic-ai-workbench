@@ -73,6 +73,15 @@
             Prompt / Query
             <input id="gen-prompt" type="text" value="What should happen if pressure exceeds threshold?" required />
           </label>
+
+          <label>
+            Upload File for OCR / RAG (.txt, .md, .csv, .json, .pdf, .png, .jpg)
+            <input id="ocr-file" type="file" accept=".txt,.md,.csv,.json,.pdf,.png,.jpg,.jpeg" />
+          </label>
+          <div class="actions">
+            <button type="button" class="secondary" onclick="uploadOcrFile()">Extract Text to RAG</button>
+          </div>
+
           <label>
             Document Text (Local RAG)
             <textarea id="gen-doc">Boiler safety SOP: verify pressure gauge before startup. If pressure exceeds limit, open relief valve immediately.</textarea>
@@ -149,14 +158,75 @@
           <button type="button" class="secondary" onclick="loadAuditLogs()">Refresh Audit Logs</button>
         </div>
       </div>
+
       <div class="grid-2">
         <div>
           <h3>Tasks</h3>
-          <pre id="tasks-output">[]</pre>
+          <div class="filters-bar">
+            <input id="task-search" type="text" placeholder="Search file / prompt..." oninput="renderTasksTable()" />
+            <select id="task-status-filter" onchange="renderTasksTable()">
+              <option value="">All Status</option>
+              <option value="pending_approval">pending_approval</option>
+              <option value="ready_for_execution">ready_for_execution</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>File</th>
+                  <th>Type</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="tasks-tbody"></tbody>
+            </table>
+          </div>
+          <details class="raw-json">
+            <summary>Raw Tasks JSON</summary>
+            <pre id="tasks-output">[]</pre>
+          </details>
         </div>
+
         <div>
           <h3>Audit Logs</h3>
-          <pre id="audit-output">[]</pre>
+          <div class="filters-bar">
+            <input id="audit-task-id" type="number" placeholder="Task ID" style="width: 92px;" />
+            <select id="audit-event-filter" onchange="loadAuditLogs()">
+              <option value="">All Events</option>
+              <option value="ocr_upload">ocr_upload</option>
+              <option value="llm_generate">llm_generate</option>
+              <option value="agent_tool_execution">agent_tool_execution</option>
+              <option value="deliverable_export">deliverable_export</option>
+            </select>
+            <select id="audit-outcome-filter" onchange="loadAuditLogs()">
+              <option value="">All Outcomes</option>
+              <option value="written">written</option>
+              <option value="executed">executed</option>
+              <option value="pending_approval">pending_approval</option>
+              <option value="runtime_unavailable">runtime_unavailable</option>
+              <option value="blocked_external_endpoint">blocked_external_endpoint</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Task</th>
+                  <th>Event</th>
+                  <th>Outcome</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody id="audit-tbody"></tbody>
+            </table>
+          </div>
+          <details class="raw-json">
+            <summary>Raw Audit JSON</summary>
+            <pre id="audit-output">[]</pre>
+          </details>
         </div>
       </div>
     </section>

@@ -17,6 +17,13 @@ from agent_tools import execute_agent_step
 from local_rag import build_rag_context
 from deliverable_sandbox import write_sandbox_deliverable
 
+from pathlib import Path
+import tempfile
+
+from fastapi import File, HTTPException, UploadFile
+from ocr_extractor import extract_document_preview
+
+from fastapi import Query
 
 app = FastAPI(
     title="Sovereign On-Premise Agentic AI Workbench API",
@@ -73,8 +80,24 @@ def get_tasks() -> dict:
     return {"tasks": list_tasks()}
 
 @app.get("/audit-logs")
-def get_audit_logs(task_id: int | None = None) -> dict:
-    return {"audit_logs": list_audit_logs(task_id)}
+def get_audit_logs(
+    task_id: int | None = None,
+    event_type: str | None = None,
+    outcome: str | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict:
+    logs = list_audit_logs(task_id=task_id)  # existing helper in your repo
+
+    if event_type:
+        et = event_type.strip().lower()
+        logs = [row for row in logs if str(row.get("event_type", "")).lower() == et]
+
+    if outcome:
+        oc = outcome.strip().lower()
+        logs = [row for row in logs if str(row.get("outcome", "")).lower() == oc]
+
+    logs = logs[:limit]
+    return {"count": len(logs), "audit_logs": logs}
 
 
 class RoutePreviewRequest(BaseModel):
@@ -260,3 +283,43 @@ def create_deliverable(payload: DeliverableRequest) -> dict:
 
 
 
+MAX_UPLOAD_BYTES = 2 * 1024 * 1024  # 2 MB limit for low-RAM safety
+
+
+@app.post("/ocr/upload")
+async def upload_document_for_ocr(
+    file: UploadFile = File(...),
+    task_id: int | None = None,
+) -> dict:
+    raw_bytes = await file.read()
+    if len(raw_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"File too large. Max allowed size is {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.",
+        )
+
+    suffix = Path(file.filename or "upload.txt").suffix.lower()
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp_file:
+            tmp_file.write(raw_bytes)
+            tmp_path = Path(tmp_file.name)
+
+        result = extract_document_preview(str(tmp_path))
+        result["original_filename"] = file.filename or "upload.txt"
+        result["size_bytes"] = len(raw_bytes)
+    finally:
+        if tmp_path and tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+
+    log_audit_event(
+        task_id=task_id,
+        event_type="ocr_upload",
+        outcome=result["status"],
+        details=(
+            f"file={file.filename}; bytes={len(raw_bytes)}; "
+            f"chars={result.get('chars_returned', 0)}; ok={result['ok']}"
+        ),
+    )
+
+    return result
